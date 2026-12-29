@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ListMusic } from "lucide-react";
 import { Cover } from "@/components/cover";
+import { BackButton } from "@/components/detail/back-button";
 import { PlayAll } from "@/components/detail/play-all";
 import { detailPill } from "@/components/detail/entity-buttons";
 import { ShareButton } from "@/components/share-button";
@@ -42,6 +43,7 @@ export default async function PlaylistPage({
   if (!playlist) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-28 text-center">
+        <BackButton />
         <ListMusic className="h-10 w-10 text-zinc-600" />
         <h1 className="font-heading text-xl font-semibold text-fg">Playlist not found</h1>
         <p className="text-sm text-zinc-500">
@@ -62,6 +64,7 @@ export default async function PlaylistPage({
 
   return (
     <div className="space-y-8">
+      <BackButton />
       <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:gap-8">
         <Cover
           src={playlist.image}

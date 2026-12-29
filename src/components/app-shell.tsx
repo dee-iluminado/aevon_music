@@ -25,6 +25,7 @@ import { PlaylistDialog } from "@/components/dialogs/playlist-dialog";
 import { useLibrary } from "@/stores/library-store";
 import { useMounted } from "@/hooks/use-mounted";
 import { AUTH_EVENT, clearAuth, getAuth } from "@/lib/auth";
+import { trackRoute } from "@/lib/nav-history";
 import type { AuthUser } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
@@ -138,6 +139,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       ro.disconnect();
     };
   }, [measure]);
+
+  useEffect(() => {
+    trackRoute(pathname);
+  }, [pathname]);
 
   useEffect(() => {
     setUser(getAuth());

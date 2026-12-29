@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BadgeCheck, Mic2 } from "lucide-react";
 import { Cover } from "@/components/cover";
+import { BackButton } from "@/components/detail/back-button";
 import { PlayAll } from "@/components/detail/play-all";
 import { SongActions } from "@/components/detail/song-actions";
 import { LyricsBlock } from "@/components/detail/lyrics-block";
@@ -56,6 +57,7 @@ export default async function SongPage({
   if (!song) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-28 text-center">
+        <BackButton />
         <Mic2 className="h-10 w-10 text-zinc-600" />
         <h1 className="font-heading text-xl font-semibold text-fg">Song not found</h1>
         <p className="text-sm text-zinc-500">
@@ -76,6 +78,7 @@ export default async function SongPage({
 
   return (
     <div className="space-y-10">
+      <BackButton />
       <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:gap-8">
         <Cover
           src={song.image}

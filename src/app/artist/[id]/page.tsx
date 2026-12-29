@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Mic2 } from "lucide-react";
 import { Cover } from "@/components/cover";
+import { BackButton } from "@/components/detail/back-button";
 import { Section } from "@/components/section";
 import { SongRow } from "@/components/song-row";
 import { AlbumCard } from "@/components/cards/album-card";
@@ -46,6 +47,7 @@ export default async function ArtistPage({
   if (!artist) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-28 text-center">
+        <BackButton />
         <Mic2 className="h-10 w-10 text-zinc-600" />
         <h1 className="font-heading text-xl font-semibold text-fg">Artist not found</h1>
         <p className="text-sm text-zinc-500">
@@ -70,6 +72,7 @@ export default async function ArtistPage({
 
   return (
     <div className="space-y-12">
+      <BackButton />
       <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-end sm:gap-8">
         <Cover
           src={artist.image}
