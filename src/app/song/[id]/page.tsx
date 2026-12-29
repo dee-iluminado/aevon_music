@@ -7,7 +7,13 @@ import { SongActions } from "@/components/detail/song-actions";
 import { LyricsBlock } from "@/components/detail/lyrics-block";
 import { Section } from "@/components/section";
 import { SongCard } from "@/components/cards/song-card";
-import { getLyrics, getSong, getSongSuggestions, safe } from "@/lib/api";
+import {
+  getLyrics,
+  getRemixesForSong,
+  getSong,
+  getSongSuggestions,
+  safe,
+} from "@/lib/api";
 import { formatCount, formatDuration, joinArtists } from "@/lib/utils";
 
 export const revalidate = 3600;
@@ -40,10 +46,11 @@ export default async function SongPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [song, suggestions, lyrics] = await Promise.all([
-    safe(getSong(id), null),
+  const song = await safe(getSong(id), null);
+  const [suggestions, lyrics, remixes] = await Promise.all([
     safe(getSongSuggestions(id, 20), []),
     safe(getLyrics(id), null),
+    song ? safe(getRemixesForSong(song.title, 10), []) : Promise.resolve([]),
   ]);
 
   if (!song) {
@@ -123,6 +130,18 @@ export default async function SongPage({
           lines={lyricsLines}
           title={`${song.title} — ${joinArtists(song.artists)}`}
         />
+      )}
+
+      {remixes.length > 0 && (
+        <Section
+          title="Remixes"
+          subtitle={`Alternate versions of ${song.title}`}
+          href="/remixes"
+        >
+          {remixes.map((s) => (
+            <SongCard key={s.id} song={s} context={remixes} />
+          ))}
+        </Section>
       )}
 
       {suggestions.length > 0 && (

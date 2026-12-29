@@ -4,7 +4,7 @@ import { Compass, Music2, Sparkles } from "lucide-react";
 import { Section } from "@/components/section";
 import { PlaylistCard } from "@/components/cards/playlist-card";
 import { safe, searchPlaylists } from "@/lib/api";
-import { APP_NAME, LANGUAGES } from "@/lib/constants";
+import { APP_NAME, LANGUAGES, REMIX_CATEGORIES } from "@/lib/constants";
 import type { Playlist } from "@/lib/types";
 
 export const revalidate = 3600;
@@ -114,6 +114,30 @@ export default async function BrowsePage() {
               <span className="relative mt-0.5 text-xs text-sub">
                 Popular {lang.label} songs
               </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-4">
+        <h2 className="flex items-center gap-2 font-heading text-lg font-semibold text-fg sm:text-xl">
+          <Sparkles className="h-4.5 w-4.5 text-accent" />
+          Remixes &amp; mashups
+        </h2>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/remixes"
+            className="rounded-full border border-accent/50 bg-accent/15 px-4 py-2 text-sm font-medium text-accent transition hover:bg-accent/25"
+          >
+            All remixes
+          </Link>
+          {REMIX_CATEGORIES.map((c) => (
+            <Link
+              key={c.slug}
+              href={`/remixes?category=${c.slug}`}
+              className="rounded-full border border-line bg-panel-2/80 px-4 py-2 text-sm text-fg/85 transition hover:border-accent/40 hover:bg-accent/10 hover:text-accent"
+            >
+              {c.title}
             </Link>
           ))}
         </div>

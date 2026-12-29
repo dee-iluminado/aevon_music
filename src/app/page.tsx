@@ -8,10 +8,12 @@ import { LikedSongsCard } from "@/components/home/liked-songs-card";
 import { RecentlyPlayedSection } from "@/components/home/recently-played-section";
 import { ForYouSection } from "@/components/home/for-you-section";
 import {
+  dedupeSongs,
   getEnglishHomeSongs,
   safe,
   searchAlbums,
   searchPlaylists,
+  searchRemixSongs,
 } from "@/lib/api";
 import { APP_NAME } from "@/lib/constants";
 
@@ -24,15 +26,24 @@ export const metadata: Metadata = {
 export const revalidate = 3600;
 
 export default async function HomePage() {
-  const [songs, albums, playlists] = await Promise.all([
+  const [songs, albums, playlists, remixes] = await Promise.all([
     safe(getEnglishHomeSongs(14), []),
     safe(searchAlbums("english", 1, 24, { revalidate: 3600 }), [])
       .then((list) => list.filter((a) => a.language === "english")),
     safe(searchPlaylists("english", 1, 24, { revalidate: 3600 }), [])
       .then((list) => list.filter((p) => p.language === "english")),
+    Promise.all([
+      safe(searchRemixSongs("english remix", 24), []),
+      safe(searchRemixSongs("club mix english", 16), []),
+    ]).then((lists) =>
+      dedupeSongs(lists.flat())
+        .sort((a, b) => (b.playCount ?? 0) - (a.playCount ?? 0))
+        .slice(0, 14)
+    ),
   ]);
 
-  const loading = !songs.length && !albums.length && !playlists.length;
+  const loading =
+    !songs.length && !albums.length && !playlists.length && !remixes.length;
 
   return (
     <div className="space-y-14 pb-6">
@@ -64,6 +75,18 @@ export default async function HomePage() {
             >
               {songs.slice(0, 14).map((song) => (
                 <SongCard key={song.id} song={song} context={songs} />
+              ))}
+            </Section>
+          )}
+
+          {remixes.length > 0 && (
+            <Section
+              title="Remixes & mashups"
+              subtitle="Club edits and alternate versions"
+              href="/remixes"
+            >
+              {remixes.map((song) => (
+                <SongCard key={song.id} song={song} context={remixes} />
               ))}
             </Section>
           )}

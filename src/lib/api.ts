@@ -761,6 +761,101 @@ export async function getCharts(): Promise<Playlist[]> {
   return withoutBlocked(extractList(data).map(normalizePlaylist));
 }
 
+/* ------------------------------------------------------------------ */
+/* Remix discovery                                                     */
+/* ------------------------------------------------------------------ */
+
+/** Titles that explicitly advertise a remix, mashup, DJ mix or radio edit. */
+const REMIX_TITLE_MARKER =
+  /\b(remix(?:es)?|mash[\s-]?ups?|reworks?|bootlegs?)\b|[\(\[–-]\s*[\w\s&+']{0,40}\b(mix|edit)\b/i;
+
+/* Uploader-style filenames and generic "Remix Years 90" style filler. */
+const REMIX_JUNK_TITLE =
+  /\.(?:wav|mp3|mp4|flac|ogg|aiff?)\b|^remix\s+(?:years|kizomba|mambo)\b/i;
+
+/** Matches the language tiles offered in Browse (Brazil's catalog tag is Portuguese). */
+const REMIX_LANGUAGES = new Set([
+  "english",
+  "spanish",
+  "french",
+  "italian",
+  "amharic",
+  "portuguese",
+  "brazil",
+]);
+
+/** True when a track's own title marks it as a remix, mashup or DJ edit. */
+export function isRemixSong(song: Song): boolean {
+  if (!song.mediaUrl || song.duration < 30) return false;
+  if (REMIX_JUNK_TITLE.test(song.title)) return false;
+  return REMIX_TITLE_MARKER.test(song.title);
+}
+
+/** Drops blocked languages, non-remixes and duplicate recordings from a list. */
+export function filterRemixSongs(songs: Song[]): Song[] {
+  return dedupeSongs(
+    withoutBlocked(songs).filter(
+      (song) =>
+        isRemixSong(song) &&
+        (!song.language || REMIX_LANGUAGES.has(song.language.toLowerCase()))
+    )
+  );
+}
+
+/**
+ * Search for actual remix titles rather than every track a "remix" query
+ * happens to return. Sorting by play count surfaces the popular versions
+ * first, like a curated remixes playlist.
+ */
+export async function searchRemixSongs(
+  query: string,
+  limit = 24,
+  opts: RequestOptions = {}
+): Promise<Song[]> {
+  const data = await request(
+    "/api/search/songs",
+    { query, limit: 40 },
+    { revalidate: 3600, ...opts }
+  );
+  return filterRemixSongs(extractList(data).map(normalizeSong))
+    .sort((a, b) => (b.playCount ?? 0) - (a.playCount ?? 0))
+    .slice(0, limit);
+}
+
+function matchesCoreTitle(candidate: string, core: string): boolean {
+  const coreWords = normalizeKey(baseTitle(core))
+    .split(" ")
+    .filter((w) => w.length >= 3);
+  const candidateWords = new Set(
+    normalizeKey(baseTitle(candidate))
+      .split(" ")
+      .filter((w) => w.length >= 3)
+  );
+  if (!coreWords.length) return false;
+  if (coreWords.length < 2) return sharesToken(candidate, core);
+  const shared = coreWords.filter((w) => candidateWords.has(w)).length;
+  return shared >= 2;
+}
+
+/**
+ * Spotify-style "Remixes" rail for a song page: look up alternate remixes of
+ * this specific title and keep only tracks whose title shares the original
+ * words.
+ */
+export async function getRemixesForSong(
+  title: string,
+  limit = 10
+): Promise<Song[]> {
+  const core = baseTitle(title)
+    .replace(/\b(?:remix(?:es)?|mash[\s-]?up|original|version|edit|mix|feat|ft)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (core.length < 4) return [];
+  const words = core.split(" ").slice(0, 6).join(" ");
+  const songs = await searchRemixSongs(`${words} remix`, 40);
+  return songs.filter((song) => matchesCoreTitle(song.title, words)).slice(0, limit);
+}
+
 export async function safe<T>(
   promise: Promise<T>,
   fallback: T

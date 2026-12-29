@@ -43,4 +43,52 @@ export const QUICK_SEARCHES = [
   "Romantic",
   "Party",
   "Sleep",
+  "Remix",
+];
+
+export interface RemixCategory {
+  slug: string;
+  title: string;
+  subtitle: string;
+  /** Catalog query that returns remixes/mashups for this category. */
+  query: string;
+}
+
+export const REMIX_CATEGORIES: RemixCategory[] = [
+  {
+    slug: "popular",
+    title: "Popular remixes",
+    subtitle: "The most-played remixes and DJ edits",
+    query: "english remix",
+  },
+  {
+    slug: "club",
+    title: "Club & dance mixes",
+    subtitle: "Extended mixes made for the floor",
+    query: "club mix english",
+  },
+  {
+    slug: "mashups",
+    title: "Mashups",
+    subtitle: "Two tracks blended into one",
+    query: "mashup english",
+  },
+  {
+    slug: "spanish",
+    title: "Spanish remixes",
+    subtitle: "Latin club edits and reworks",
+    query: "spanish remix",
+  },
+  {
+    slug: "french",
+    title: "French remixes",
+    subtitle: "French house and DJ remixes",
+    query: "french remix",
+  },
+  {
+    slug: "italian",
+    title: "Italian remixes",
+    subtitle: "Italo dance and club edits",
+    query: "italian remix",
+  },
 ];
