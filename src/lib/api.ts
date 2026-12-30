@@ -5,6 +5,11 @@ import {
   SAAVN_FALLBACK_BASE,
 } from "./constants";
 import { isBlockedLanguage, withoutBlocked } from "./content-filter";
+import {
+  getLocalTrack,
+  localTracksForArtist,
+  localTracksForQuery,
+} from "./local-tracks";
 import type {
   Album,
   ArtistInfo,
@@ -467,6 +472,7 @@ export async function searchSongs(
   let songs = dedupeSongs(
     withoutBlocked(extractList(data).map(normalizeSong))
   );
+  const local = page === 1 ? localTracksForQuery(query) : [];
 
   if (page !== 1) {
     return songs.slice(0, Math.max(limit, 24));
@@ -514,7 +520,7 @@ export async function searchSongs(
     songs = dedupeSongs([...songs, ...withoutBlocked(extra)]);
   }
 
-  return songs.slice(0, Math.max(limit, 24));
+  return dedupeSongs([...local, ...songs]).slice(0, Math.max(limit, 24));
 }
 
 export async function getEnglishHomeSongs(limit = 20): Promise<Song[]> {
@@ -603,9 +609,10 @@ export async function searchAll(
   );
   const d = (data ?? {}) as Record<string, unknown>;
   return {
-    songs: dedupeSongs(
-      withoutBlocked(extractList(d.songs ?? []).map(normalizeSong))
-    ),
+    songs: dedupeSongs([
+      ...localTracksForQuery(query),
+      ...withoutBlocked(extractList(d.songs ?? []).map(normalizeSong)),
+    ]),
     albums: dedupeByName(
       withoutBlocked(extractList(d.albums ?? []).map(normalizeAlbum)),
       (album) => album.name,
@@ -623,6 +630,8 @@ export async function searchAll(
 }
 
 export async function getSong(id: string): Promise<Song | null> {
+  const local = getLocalTrack(id);
+  if (local) return local;
   if (id.startsWith("dz-")) {
     const song = await deezerGetSong(id);
     return song && !isBlockedLanguage(song.language) ? song : null;
@@ -693,7 +702,7 @@ export async function getArtistSongs(
       }
     }
   }
-  return dedupeSongs(all);
+  return [...localTracksForArtist(id), ...dedupeSongs(all)];
 }
 
 export async function getArtistAlbums(

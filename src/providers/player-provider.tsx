@@ -136,7 +136,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const song = st.queue[st.currentIndex];
       if (!song) return;
       const src = mediaSrc(song);
-      if (!src) return;
+      if (!src || src.startsWith("/")) return;
       if (st.usedProxyFor !== song.id) {
         markProxyUsed(song.id);
         audio.src = proxiedSrc(src);

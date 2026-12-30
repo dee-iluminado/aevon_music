@@ -70,7 +70,7 @@ function loadCurrent(autoplay = true) {
     usePlayer.setState({ position: 0, positionId: song.id });
   }
   audio.src =
-    usePlayer.getState().usedProxyFor === song.id
+    !src.startsWith("/") && usePlayer.getState().usedProxyFor === song.id
       ? proxiedSrc(src)
       : src;
   audio.preload = autoplay ? "auto" : "metadata";

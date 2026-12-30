@@ -30,15 +30,20 @@ export async function downloadSong(song: Song): Promise<void> {
   }
   const previewOnly = isPreviewOnly(song);
   const name = sanitizeFilename(`${song.title} - ${song.artists[0] ?? "AEVON"}`);
+  const isLocal = url.startsWith("/");
   try {
-    const res = await fetch(
-      `/api/download?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name)}`
-    );
+    // Local tracks are served from this origin, so no proxy/allowlist needed.
+    const res = isLocal
+      ? await fetch(url)
+      : await fetch(
+          `/api/download?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name)}`
+        );
     if (!res.ok) throw new Error("Download failed");
     const blob = await res.blob();
-    const ext = (res.headers.get("content-type") || "").includes("mpeg")
-      ? "mp3"
-      : "m4a";
+    const ext =
+      isLocal || (res.headers.get("content-type") || "").includes("mpeg")
+        ? "mp3"
+        : "m4a";
     const objectUrl = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = objectUrl;
