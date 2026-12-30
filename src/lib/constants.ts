@@ -23,6 +23,8 @@ export interface LanguageOption {
   value: string;
   /** Search query used by the Browse tile. Defaults to the label. */
   query?: string;
+  /** Optional dedicated page for a language. */
+  href?: string;
 }
 
 export const LANGUAGES: LanguageOption[] = [
@@ -30,7 +32,12 @@ export const LANGUAGES: LanguageOption[] = [
   { label: "Spanish", value: "spanish", query: "Spanish songs" },
   { label: "French", value: "french", query: "French songs" },
   { label: "Italian", value: "italian", query: "Italian" },
-  { label: "Amharic", value: "amharic", query: "Amharic songs" },
+  {
+    label: "Amharic",
+    value: "amharic",
+    query: "Amharic songs",
+    href: "/amharic",
+  },
   { label: "Brazil", value: "brazil", query: "Brazilian" },
 ];
 

@@ -26,6 +26,12 @@ interface PlayerState {
   /** Sleep timer: absolute timestamp for "in N minutes", null otherwise. */
   sleepAt: number | null;
   sleepMode: "time" | "track" | null;
+  /** Played song ids, oldest → newest, for a true "previous" button. */
+  history: string[];
+  /** Songs stepped back from, so Next retraces the exact path. */
+  forward: string[];
+  /** Remaining song ids in the current shuffle cycle (no repeats until exhausted). */
+  shuffleBag: string[];
   setSleep: (minutes: number | "track" | null) => void;
 
   playQueue: (songs: Song[], startIndex?: number) => void;
@@ -94,6 +100,34 @@ function suggestIndex(songs: Song[], currentId?: string): number {
   return i >= 0 ? i : 0;
 }
 
+const MAX_HISTORY = 100;
+
+function shuffled<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/** A fresh permutation of the queue, excluding the song that is playing now. */
+function buildShuffleBag(queue: Song[], excludeId?: string): string[] {
+  return shuffled(
+    queue.map((s) => s.id).filter((id) => id && id !== excludeId)
+  );
+}
+
+function keepValid(ids: string[], queue: Song[]): string[] {
+  const valid = new Set(queue.map((s) => s.id));
+  return ids.filter((id) => valid.has(id));
+}
+
+function pushId(ids: string[], id?: string): string[] {
+  if (!id) return ids;
+  return [...ids, id].slice(-MAX_HISTORY);
+}
+
 export const usePlayer = create<PlayerState>()(
   persist(
     (set, get) => ({
@@ -112,6 +146,9 @@ export const usePlayer = create<PlayerState>()(
       positionId: "",
       sleepAt: null,
       sleepMode: null,
+      history: [],
+      forward: [],
+      shuffleBag: [],
 
       setSleep: (minutes) => {
         if (minutes === null) {
@@ -130,14 +167,29 @@ export const usePlayer = create<PlayerState>()(
 
   playQueue: (songs, startIndex = 0) => {
     if (!songs.length) return;
-    set({ queue: songs, currentIndex: startIndex, isPlaying: true });
+    const start = Math.max(0, Math.min(startIndex, songs.length - 1));
+    set({
+      queue: songs,
+      currentIndex: start,
+      isPlaying: true,
+      history: [],
+      forward: [],
+      shuffleBag: buildShuffleBag(songs, songs[start]?.id),
+    });
     loadCurrent();
   },
 
   playNow: (song, context) => {
     const songs = context?.length ? context : [song];
     const index = suggestIndex(songs, song.id);
-    set({ queue: songs, currentIndex: index, isPlaying: true });
+    set({
+      queue: songs,
+      currentIndex: index,
+      isPlaying: true,
+      history: [],
+      forward: [],
+      shuffleBag: buildShuffleBag(songs, song.id),
+    });
     loadCurrent();
   },
 
@@ -158,19 +210,64 @@ export const usePlayer = create<PlayerState>()(
   },
 
   next: () => {
-    const { queue, currentIndex, shuffle, repeat } = get();
+    const {
+      queue,
+      currentIndex,
+      shuffle,
+      repeat,
+      history,
+      forward,
+      shuffleBag,
+    } = get();
     if (!queue.length || currentIndex < 0) return;
+    const currentId = queue[currentIndex]?.id;
+
+    // If the user stepped back, Next retraces the exact path they came from.
+    if (forward.length) {
+      const nextId = forward[forward.length - 1];
+      const idx = queue.findIndex((s) => s.id === nextId);
+      if (idx >= 0) {
+        set({
+          currentIndex: idx,
+          isPlaying: true,
+          history: pushId(history, currentId),
+          forward: forward.slice(0, -1),
+        });
+        loadCurrent();
+        return;
+      }
+    }
+
     if (shuffle && queue.length > 1) {
-      let n = currentIndex;
-      while (n === currentIndex) n = Math.floor(Math.random() * queue.length);
-      set({ currentIndex: n, isPlaying: true });
-      loadCurrent();
+      // Draw from a shuffled bag so every song is played once before any
+      // song repeats, then reshuffle for the next cycle.
+      let bag = keepValid(
+        shuffleBag.filter((id) => id !== currentId),
+        queue
+      );
+      if (!bag.length) bag = buildShuffleBag(queue, currentId);
+      const nextId = bag[0];
+      const idx = queue.findIndex((s) => s.id === nextId);
+      set({
+        currentIndex: idx >= 0 ? idx : currentIndex,
+        isPlaying: true,
+        history: pushId(history, currentId),
+        forward: [],
+        shuffleBag: bag.slice(1),
+      });
+      if (idx >= 0) loadCurrent();
       return;
     }
+
     const n = currentIndex + 1;
     if (n >= queue.length) {
       if (repeat === "all") {
-        set({ currentIndex: 0, isPlaying: true });
+        set({
+          currentIndex: 0,
+          isPlaying: true,
+          history: pushId(history, currentId),
+          forward: [],
+        });
         loadCurrent();
       } else if (repeat === "off") {
         get().handleEnded();
@@ -184,41 +281,64 @@ export const usePlayer = create<PlayerState>()(
       }
       return;
     }
-    set({ currentIndex: n, isPlaying: true });
+    set({
+      currentIndex: n,
+      isPlaying: true,
+      history: pushId(history, currentId),
+      forward: [],
+    });
     loadCurrent();
   },
 
   prev: () => {
-    const { queue, currentIndex, shuffle } = get();
+    const { queue, currentIndex, history, forward, repeat } = get();
     if (!queue.length || currentIndex < 0) return;
+    // With a real play history, Previous always returns to the last song —
+    // even if the current song has been playing for a while. Only restart the
+    // current track when there is nothing to go back to.
     const audio = getAudio();
-    if (audio && audio.currentTime > 3) {
+    if (audio && audio.currentTime > 3 && !history.length) {
       audio.currentTime = 0;
       return;
     }
-    if (shuffle && queue.length > 1) {
-      let n = currentIndex;
-      while (n === currentIndex) n = Math.floor(Math.random() * queue.length);
-      set({ currentIndex: n, isPlaying: true });
-      loadCurrent();
-      return;
-    }
-    const n = currentIndex - 1;
-    if (n < 0) {
-      if (get().repeat === "all") {
-        set({ currentIndex: queue.length - 1, isPlaying: true });
+    const currentId = queue[currentIndex]?.id;
+
+    // Played-song history is authoritative, so Prev returns to the exact song
+    // you heard last even in shuffle mode.
+    for (let i = history.length - 1; i >= 0; i--) {
+      const id = history[i];
+      const idx = queue.findIndex((s) => s.id === id);
+      if (idx >= 0 && id !== currentId) {
+        set({
+          currentIndex: idx,
+          isPlaying: true,
+          history: history.slice(0, i),
+          forward: pushId(forward, currentId),
+        });
         loadCurrent();
-      } else {
         return;
       }
-    } else {
-      set({ currentIndex: n, isPlaying: true });
-      loadCurrent();
     }
+
+    // No in-session history (e.g. right after a reload): step back in order.
+    const n = currentIndex - 1;
+    if (n < 0) {
+      if (repeat === "all") {
+        set({ currentIndex: queue.length - 1, isPlaying: true, forward: [] });
+        loadCurrent();
+      }
+      return;
+    }
+    set({
+      currentIndex: n,
+      isPlaying: true,
+      forward: pushId(forward, currentId),
+    });
+    loadCurrent();
   },
 
   handleEnded: () => {
-    const { repeat, currentIndex, queue, autoAddSimilar, sleepMode } = get();
+    const { repeat, shuffle, currentIndex, queue, autoAddSimilar, sleepMode } = get();
     if (sleepMode === "track") {
       // Sleep timer set to "end of track": stop here instead of advancing.
       const audio = getAudio();
@@ -240,7 +360,7 @@ export const usePlayer = create<PlayerState>()(
       set({ isPlaying: true });
       return;
     }
-    const last = currentIndex >= queue.length - 1;
+    const last = !shuffle && currentIndex >= queue.length - 1;
     if (last) {
       if (repeat === "all") {
         set({ currentIndex: 0, isPlaying: true });
@@ -317,7 +437,17 @@ export const usePlayer = create<PlayerState>()(
     set({ repeat: order[(idx + 1) % order.length] });
   },
 
-  toggleShuffle: () => set({ shuffle: !get().shuffle }),
+  toggleShuffle: () => {
+    const { shuffle, queue, currentIndex } = get();
+    const enabled = !shuffle;
+    set({
+      shuffle: enabled,
+      shuffleBag: enabled
+        ? buildShuffleBag(queue, queue[currentIndex]?.id)
+        : [],
+      forward: [],
+    });
+  },
 
   toggleAutoAdd: () => set({ autoAddSimilar: !get().autoAddSimilar }),
 
@@ -325,9 +455,16 @@ export const usePlayer = create<PlayerState>()(
   setLyricsOpen: (open) => set({ lyricsOpen: open }),
 
   addNext: (song) => {
-    const { queue, currentIndex } = get();
+    const { queue, currentIndex, history, forward, shuffleBag } = get();
     if (!queue.length) {
-      set({ queue: [song], currentIndex: 0, isPlaying: true });
+      set({
+        queue: [song],
+        currentIndex: 0,
+        isPlaying: true,
+        history: [],
+        forward: [],
+        shuffleBag: [],
+      });
       loadCurrent();
       return;
     }
@@ -339,27 +476,54 @@ export const usePlayer = create<PlayerState>()(
       copy.splice(insert, 0, song);
       let ci = currentIndex;
       if (dup < currentIndex) ci = currentIndex - 1;
-      set({ queue: copy, currentIndex: ci });
+      set({
+        queue: copy,
+        currentIndex: ci,
+        history: keepValid(history, copy),
+        forward: keepValid(forward, copy),
+        shuffleBag: keepValid(shuffleBag, copy),
+      });
       return;
     }
     const copy = [...queue];
     copy.splice(currentIndex + 1, 0, song);
-    set({ queue: copy });
+    set({
+      queue: copy,
+      history: keepValid(history, copy),
+      forward: keepValid(forward, copy),
+      shuffleBag: keepValid(shuffleBag, copy),
+    });
   },
 
   addToQueue: (song) => {
-    const { queue } = get();
+    const { queue, history, forward, shuffleBag, shuffle } = get();
     if (!queue.length) {
-      set({ queue: [song], currentIndex: 0, isPlaying: true });
+      set({
+        queue: [song],
+        currentIndex: 0,
+        isPlaying: true,
+        history: [],
+        forward: [],
+        shuffleBag: [],
+      });
       loadCurrent();
       return;
     }
     if (queue.some((s) => s.id === song.id)) return;
-    set({ queue: [...queue, song] });
+    const nextQueue = [...queue, song];
+    set({
+      queue: nextQueue,
+      history: keepValid(history, nextQueue),
+      forward: keepValid(forward, nextQueue),
+      shuffleBag:
+        shuffle && !shuffleBag.includes(song.id)
+          ? [...shuffleBag, song.id]
+          : shuffleBag,
+    });
   },
 
   removeAt: (index) => {
-    const { queue, currentIndex } = get();
+    const { queue, currentIndex, history, forward, shuffleBag } = get();
     if (index < 0 || index >= queue.length) return;
     const copy = queue.filter((_, i) => i !== index);
     if (!copy.length) {
@@ -369,7 +533,15 @@ export const usePlayer = create<PlayerState>()(
         audio.removeAttribute("src");
       }
       useProgress.getState().resetProgress();
-      set({ queue: [], currentIndex: -1, isPlaying: false, usedProxyFor: "" });
+      set({
+        queue: [],
+        currentIndex: -1,
+        isPlaying: false,
+        usedProxyFor: "",
+        history: [],
+        forward: [],
+        shuffleBag: [],
+      });
       return;
     }
     let ci = currentIndex;
@@ -377,7 +549,13 @@ export const usePlayer = create<PlayerState>()(
     else if (index === currentIndex) {
       ci = Math.min(currentIndex, copy.length - 1);
     }
-    set({ queue: copy, currentIndex: ci });
+    set({
+      queue: copy,
+      currentIndex: ci,
+      history: keepValid(history, copy),
+      forward: keepValid(forward, copy),
+      shuffleBag: keepValid(shuffleBag, copy),
+    });
     // Reload after the state update so the new current song is what loads.
     // When paused we still swap the source (without autoplaying) so pressing
     // play resumes the correct track rather than the removed one.
@@ -423,13 +601,24 @@ export const usePlayer = create<PlayerState>()(
       positionId: "",
       sleepAt: null,
       sleepMode: null,
+      history: [],
+      forward: [],
+      shuffleBag: [],
     });
   },
 
   setIndex: (index) => {
-    const { queue } = get();
+    const { queue, currentIndex, history, shuffleBag } = get();
     if (index < 0 || index >= queue.length) return;
-    set({ currentIndex: index, isPlaying: true });
+    const currentId = queue[currentIndex]?.id;
+    const chosenId = queue[index]?.id;
+    set({
+      currentIndex: index,
+      isPlaying: true,
+      history: pushId(history, currentId),
+      forward: [],
+      shuffleBag: shuffleBag.filter((id) => id !== chosenId),
+    });
     loadCurrent();
   },
     }),
@@ -449,6 +638,9 @@ export const usePlayer = create<PlayerState>()(
         autoAddSimilar: state.autoAddSimilar,
         position: state.position,
         positionId: state.positionId,
+        history: state.history.slice(-MAX_HISTORY),
+        forward: state.forward.slice(-MAX_HISTORY),
+        shuffleBag: state.shuffleBag.slice(0, 120),
       }),
       // Drop blocked-language tracks that an older session may have stored and
       // keep the playhead pointing at a real song.
@@ -470,11 +662,26 @@ export const usePlayer = create<PlayerState>()(
         } else if (currentIndex < 0 || currentIndex >= queue.length) {
           currentIndex = 0;
         }
+        const history = keepValid(
+          Array.isArray(saved.history) ? saved.history : [],
+          queue
+        );
+        const forward = keepValid(
+          Array.isArray(saved.forward) ? saved.forward : [],
+          queue
+        );
+        const shuffleBag = keepValid(
+          Array.isArray(saved.shuffleBag) ? saved.shuffleBag : [],
+          queue
+        );
         return {
           ...current,
           ...saved,
           queue,
           currentIndex,
+          history,
+          forward,
+          shuffleBag,
           ...(dropped && currentIndex !== savedIndex
             ? { position: 0, positionId: "" }
             : null),
@@ -514,7 +721,12 @@ export async function ensureQueueBacklog() {
     );
     if (fresh.length) {
       const state = usePlayer.getState();
-      usePlayer.setState({ queue: [...state.queue, ...fresh] });
+      usePlayer.setState({
+        queue: [...state.queue, ...fresh],
+        shuffleBag: state.shuffle
+          ? [...state.shuffleBag, ...fresh.map((s) => s.id)]
+          : state.shuffleBag,
+      });
     }
   } catch {
     /* silently ignore — player just stops at queue end */

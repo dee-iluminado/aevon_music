@@ -101,7 +101,10 @@ export default async function BrowsePage() {
           {LANGUAGES.map((lang) => (
             <Link
               key={lang.value}
-              href={`/search?q=${encodeURIComponent(lang.query ?? lang.label)}&type=songs`}
+              href={
+                lang.href ??
+                `/search?q=${encodeURIComponent(lang.query ?? lang.label)}&type=songs`
+              }
               className={TILE}
             >
               <span

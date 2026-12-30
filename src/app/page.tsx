@@ -8,7 +8,9 @@ import { LikedSongsCard } from "@/components/home/liked-songs-card";
 import { RecentlyPlayedSection } from "@/components/home/recently-played-section";
 import { ForYouSection } from "@/components/home/for-you-section";
 import {
+  AMHARIC_HOME_QUERIES,
   dedupeSongs,
+  getAmharicSongs,
   getEnglishHomeSongs,
   safe,
   searchAlbums,
@@ -26,7 +28,7 @@ export const metadata: Metadata = {
 export const revalidate = 3600;
 
 export default async function HomePage() {
-  const [songs, albums, playlists, remixes] = await Promise.all([
+  const [songs, albums, playlists, remixes, amharic] = await Promise.all([
     safe(getEnglishHomeSongs(14), []),
     safe(searchAlbums("english", 1, 24, { revalidate: 3600 }), [])
       .then((list) => list.filter((a) => a.language === "english")),
@@ -40,10 +42,15 @@ export default async function HomePage() {
         .sort((a, b) => (b.playCount ?? 0) - (a.playCount ?? 0))
         .slice(0, 14)
     ),
+    safe(getAmharicSongs(14, AMHARIC_HOME_QUERIES), []),
   ]);
 
   const loading =
-    !songs.length && !albums.length && !playlists.length && !remixes.length;
+    !songs.length &&
+    !albums.length &&
+    !playlists.length &&
+    !remixes.length &&
+    !amharic.length;
 
   return (
     <div className="space-y-14 pb-6">
@@ -91,6 +98,18 @@ export default async function HomePage() {
             </Section>
           )}
 
+          {amharic.length > 0 && (
+            <Section
+              title="Amharic songs"
+              subtitle="Classics, gospel, modern hits and Ante Lij"
+              href="/amharic"
+            >
+              {amharic.map((song) => (
+                <SongCard key={song.id} song={song} context={amharic} />
+              ))}
+            </Section>
+          )}
+
           {albums.length > 0 && (
             <Section
               title="New English albums"
@@ -117,7 +136,7 @@ export default async function HomePage() {
 
           {songs.length === 0 && (
             <p className="py-10 text-center text-sm text-zinc-500">
-              Could not load English music right now — try again in a moment.
+              Could not load music right now — try again in a moment.
             </p>
           )}
         </>

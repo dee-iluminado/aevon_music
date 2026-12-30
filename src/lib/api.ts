@@ -7,6 +7,7 @@ import {
 import { isBlockedLanguage, withoutBlocked } from "./content-filter";
 import {
   getLocalTrack,
+  LOCAL_TRACKS,
   localTracksForArtist,
   localTracksForQuery,
 } from "./local-tracks";
@@ -536,6 +537,63 @@ export async function getEnglishHomeSongs(limit = 20): Promise<Song[]> {
   return dedupeSongs(lists.flat())
     .sort((a, b) => (b.playCount ?? 0) - (a.playCount ?? 0))
     .slice(0, limit);
+}
+
+/** Catalog queries known to return genuine Amharic-tagged recordings. */
+export const AMHARIC_QUERIES = [
+  "Amharic songs",
+  "Amharic classic",
+  "Hirut Bekele",
+  "Amharic gospel",
+  "Nhatty Man",
+  "Ethiopian Amharic",
+  "Amharic oldies",
+  "Amharic dance",
+  "Amharic hits",
+  "Amharic folk",
+] as const;
+
+/** Smaller subset for the Home rail so first paint stays fast. */
+export const AMHARIC_HOME_QUERIES = [
+  "Amharic songs",
+  "Amharic classic",
+  "Hirut Bekele",
+] as const;
+
+/**
+ * Build a real Amharic collection from several targeted catalog queries, all
+ * filtered to the `amharic` language tag. Includes the user-supplied Ante Lij
+ * track so it always leads the collection.
+ */
+export async function getAmharicSongs(
+  limit = 60,
+  queries: readonly string[] = AMHARIC_QUERIES
+): Promise<Song[]> {
+  const lists = await Promise.all(
+    queries.map((query) =>
+      safe(
+        request(
+          "/api/search/songs",
+          { query, limit: 40 },
+          { revalidate: 3600 }
+        ).then((data) =>
+          extractList(data)
+            .map(normalizeSong)
+            .filter(
+              (song) =>
+                song.mediaUrl &&
+                song.language?.trim().toLowerCase() === "amharic"
+            )
+        ),
+        []
+      )
+    )
+  );
+
+  const catalog = dedupeSongs(withoutBlocked(lists.flat())).sort(
+    (a, b) => (b.playCount ?? 0) - (a.playCount ?? 0)
+  );
+  return dedupeSongs([...LOCAL_TRACKS, ...catalog]).slice(0, limit);
 }
 
 export async function searchAlbums(
